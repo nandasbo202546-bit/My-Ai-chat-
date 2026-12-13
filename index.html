@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ကိုယ်ပိုင် AI Chat Builder</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: sans-serif;
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      padding: 12px 16px;
+      background: #1e293b;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #334155;
+    }
+    header h1 { font-size: 16px; margin: 0; }
+    .btn-small {
+      background: #334155;
+      color: #f8fafc;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 13px;
+    }
+    #builderPanel {
+      display: none;
+      padding: 14px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      flex-direction: column;
+      gap: 10px;
+    }
+    #builderPanel.open { display: flex; }
+    label { font-size: 13px; color: #94a3b8; }
+    input[type="text"], textarea {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 15px;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    #chatBox {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .msg {
+      max-width: 82%;
+      padding: 10px 14px;
+      border-radius: 14px;
+      line-height: 1.5;
+      font-size: 15px;
+      white-space: pre-wrap;
+    }
+    .user {
+      align-self: flex-end;
+      background: #2563eb;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+    .bot {
+      align-self: flex-start;
+      background: #1e293b;
+      color: #f1f5f9;
+      border: 1px solid #334155;
+      border-bottom-left-radius: 4px;
+    }
+    #inputBar {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      background: #1e293b;
+      border-top: 1px solid #334155;
+    }
+    #msgInput {
+      flex: 1;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 16px;
+    }
+    #sendBtn {
+      padding: 10px 16px;
+      border: none;
+      border-radius: 8px;
+      background: #2563eb;
+      color: #fff;
+      font-size: 15px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1 id="botTitle">မိုးအလင်း</h1>
+    <div style="display:flex; gap:6px;">
+      <button class="btn-small" onclick="toggleBuilder()">⚙️ စရိုက်ပြင်ရန်</button>
+      <button class="btn-small" onclick="clearChat()">ရှင်းမည်</button>
+    </div>
+  </header>
+
+  <section id="builderPanel">
+    <div>
+      <label>Bot နာမည်</label>
+      <input type="text" id="botNameInput" />
+    </div>
+    <div>
+      <label>System Prompt (စရိုက်နှင့် စကားပြောဟန်)</label>
+      <textarea id="systemPromptInput"></textarea>
+    </div>
+    <div>
+      <label>AI API Key (ချိတ်ဆက်သုံးလိုပါက ထည့်ရန် - မဖြစ်မနေ မလိုသေးပါ)</label>
+      <input type="text" id="apiKeyInput" placeholder="AIza... သို့မဟုတ် sk-..." />
+    </div>
+    <button id="sendBtn" onclick="saveSettings()">သိမ်းဆည်းမည်</button>
+  </section>
+
+  <main id="chatBox"></main>
+
+  <form id="inputBar">
+    <input id="msgInput" type="text" placeholder="စကားပြောကြည့်ပါ..." required />
+    <button id="sendBtn" type="submit">ပို့မည်</button>
+  </form>
+
+  <script>
+    const DEFAULT_NAME = "မိုးအလင်း";
+    const DEFAULT_PROMPT = `မင်းရဲ့ နာမည်က "မိုးအလင်း" ဖြစ်တယ်။ မင်းဟာ ရင်းနှီးပွင့်လင်းပြီး လက်တွေ့ကျကျ စကားပြောတတ်တဲ့ ကိုယ်ပိုင် AI မိတ်ဆွေတစ်ယောက် ဖြစ်တယ်။ မြန်မာစကားကို သဘာဝကျကျ၊ တိုတိုတုတ်တုတ်နဲ့ ရှင်းရှင်းလင်းလင်း ပြောပါ။`;
+
+    let botName = localStorage.getItem("botName") || DEFAULT_NAME;
+    let systemPrompt = localStorage.getItem("systemPrompt") || DEFAULT_PROMPT;
+    let apiKey = localStorage.getItem("apiKey") || "";
+    let messages = JSON.parse(localStorage.getItem("chatHistory") || "[]");
+
+    const chatBox = document.getElementById("chatBox");
+    const botTitle = document.getElementById("botTitle");
+    const builderPanel = document.getElementById("builderPanel");
+
+    function init() {
+      botTitle.textContent = botName;
+      document.getElementById("botNameInput").value = botName;
+      document.getElementById("systemPromptInput").value = systemPrompt;
+      document.getElementById("apiKeyInput").value = apiKey;
+
+      if (messages.length === 0) {
+        addMessage(`မင်္ဂလာပါ၊ ငါက "${botName}" ပါ။ ဒီနေ့ ဘာအကြောင်း စပြောကြမလဲ။`, "bot", false);
+      } else {
+        messages.forEach(m => renderMessage(m.text, m.sender));
+      }
+    }
+
+    function toggleBuilder() {
+      builderPanel.classList.toggle("open");
+    }
+
+    function saveSettings() {
+      botName = document.getElementById("botNameInput").value.trim() || DEFAULT_NAME;
+      systemPrompt = document.getElementById("systemPromptInput").value.trim() || DEFAULT_PROMPT;
+      apiKey = document.getElementById("apiKeyInput").value.trim();
+
+      localStorage.setItem("botName", botName);
+      localStorage.setItem("systemPrompt", systemPrompt);
+      localStorage.setItem("apiKey", apiKey);
+
+      botTitle.textContent = botName;
+      toggleBuilder();
+      addMessage(`စရိုက်အသစ် ပြောင်းလဲသိမ်းဆည်းပြီးပါပြီ။`, "bot");
+    }
+
+    function renderMessage(text, sender) {
+      const div = document.createElement("div");
+      div.className = `msg ${sender}`;
+      div.textContent = text;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function addMessage(text, sender, save = true) {
+      renderMessage(text, sender);
+      if (save) {
+        messages.push({ text, sender });
+        localStorage.setItem("chatHistory", JSON.stringify(messages));
+      }
+    }
+
+    function clearChat() {
+      messages = [];
+      localStorage.removeItem("chatHistory");
+      chatBox.innerHTML = "";
+      addMessage(`စကားပြောခန်း အသစ် ပြန်စပါပြီ။`, "bot", false);
+    }
+
+    function getLocalDemoReply(userText) {
+      if (userText.includes("ပင်ပန်း") || userText.includes("မော")) {
+        return `[${botName}] ခဏလောက် နားလိုက်ပါဦး။ ရေတစ်ခွက်သောက်ပြီး အသက်ဝဝ ရှူလိုက်ပါ၊ ပြီးမှ ဆက်လုပ်ကြတာပေါ့။`;
+      }
+      if (userText.includes("စိတ်ကူး") || userText.includes("လုပ်မယ်")) {
+        return `[${botName}] စိတ်ကူးကောင်းပဲ! အခုချက်ချင်း ၁၅ မိနစ်လောက်နဲ့ စမ်းလို့ရမယ့် အသေးဆုံး အဆင့်က ဘာဖြစ်မလဲ ပြောပြပါဦး။`;
+      }
+      return `[${botName} - UI Mode] မင်းပြောတဲ့ "${userText}" ကို လက်ခံရရှိပါတယ်။ တကယ့် AI အဖြေတွေ ထွက်လာဖို့ ⚙️ စရိုက်ပြင်ရန် ထဲမှာ API ချိတ်ဆက်ပေးရပါမယ်။`;
+    }
+
+    document.getElementById("inputBar").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const input = document.getElementById("msgInput");
+      const text = input.value.trim();
+      if (!text) return;
+
+      addMessage(text, "user");
+      input.value = "";
+
+      setTimeout(() => {
+        const reply = getLocalDemoReply(text);
+        addMessage(reply, "bot");
+      }, 400);
+    });
+
+    init();
+  </script>
+</body>
+</html>
