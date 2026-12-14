@@ -134,8 +134,8 @@
     <label for="botNameInput">Bot နာမည်</label>
     <input id="botNameInput" type="text" placeholder="ရွှေမြန်မာ AI" />
 
-    <label for="apiKeyInput">OpenAI API Key (sk-...)</label>
-    <input id="apiKeyInput" type="password" placeholder="sk-..." />
+    <label for="apiKeyInput">Groq API Key (gsk_...)</label>
+    <input id="apiKeyInput" type="password" placeholder="gsk_..." />
 
     <label for="systemPromptInput">စရိုက် / System Prompt</label>
     <textarea id="systemPromptInput" rows="3"></textarea>
@@ -153,9 +153,12 @@
   <script>
     const STORAGE_KEYS = {
       name: "SM_BOT_NAME",
-      key: "SM_OPENAI_KEY",
+      key: "SM_GROQ_KEY",
       prompt: "SM_SYSTEM_PROMPT"
     };
+
+    const API_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
+    const API_MODEL = "llama-3.3-70b-versatile";
 
     const DEFAULT_NAME = "ရွှေမြန်မာ AI";
     const DEFAULT_PROMPT = "မင်းနာမည် ရွှေမြန်မာ AI ဖြစ်တယ်။ ယဉ်ကျေးပြီး ရှင်းလင်းပြတ်သားစွာ မြန်မာလို ကူညီဖြေကြားပါ။";
@@ -218,7 +221,7 @@
       const systemPrompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
 
       if (!apiKey) {
-        return `[${currentName} - UI Mode] API key မထည့်ရသေးပါ။ ⚙️ စရိုက်ပြင်ရန် ထဲမှာ ကိုယ့် OpenAI API key (sk-...) ကို ထည့်သိမ်းပါ။`;
+        return `[${currentName} - UI Mode] API key မထည့်ရသေးပါ။ ⚙️ စရိုက်ပြင်ရန် ထဲမှာ ကိုယ့် Groq API key (gsk_...) ကို ထည့်သိမ်းပါ။`;
       }
 
       const messages = [
@@ -227,14 +230,14 @@
         { role: "user", content: userText }
       ];
 
-      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      const res = await fetch(API_ENDPOINT, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "Authorization": `Bearer ${apiKey}`
         },
         body: JSON.stringify({
-          model: "gpt-4o-mini",
+          model: API_MODEL,
           messages: messages
         })
       });
