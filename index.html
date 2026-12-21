@@ -89,6 +89,66 @@
 
     .sidebar-spacer { flex: 1; }
 
+    .conversation-heading {
+      padding: 18px 10px 8px;
+      color: #777a81;
+      font-size: 11px;
+      font-weight: 750;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+
+    .conversation-list {
+      display: grid;
+      gap: 4px;
+      max-height: min(45vh, 360px);
+      overflow-y: auto;
+    }
+
+    .conversation-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      min-width: 0;
+      border-radius: 10px;
+    }
+
+    .conversation-item.active,
+    .conversation-item:hover { background: var(--panel-2); }
+
+    .conversation-select {
+      min-width: 0;
+      height: 38px;
+      flex: 1;
+      overflow: hidden;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 0 10px;
+      text-align: left;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .conversation-item.active .conversation-select { color: var(--text); }
+
+    .conversation-action {
+      width: 30px;
+      height: 30px;
+      flex: 0 0 30px;
+      border: 0;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--muted);
+      opacity: 0;
+    }
+
+    .conversation-item:hover .conversation-action,
+    .conversation-item:focus-within .conversation-action { opacity: 1; }
+
+    .conversation-action:hover { background: #2a2d33; color: var(--text); }
+    .conversation-action.delete:hover { color: #f87171; }
+
     .sidebar-actions {
       display: grid;
       gap: 6px;
@@ -336,6 +396,21 @@
     #sendBtn:hover { background: var(--accent-hover); }
     #sendBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 
+    .composer-tool {
+      width: 40px;
+      height: 42px;
+      flex: 0 0 40px;
+      border: 0;
+      border-radius: 11px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 17px;
+    }
+
+    .composer-tool:hover { background: var(--panel-2); color: var(--text); }
+    .composer-tool.listening { background: rgba(239, 68, 68, 0.15); color: #f87171; }
+    .composer-tool:disabled { opacity: 0.4; cursor: not-allowed; }
+
     .composer-note {
       margin-top: 7px;
       text-align: center;
@@ -463,6 +538,7 @@
       .chat { padding: 24px 14px; }
       .composer-wrap { padding: 10px 10px 12px; }
       .message.user .message-body { max-width: 82%; }
+      .message .copy-button { opacity: 1; }
       .suggestions { grid-template-columns: 1fr; width: min(420px, 88vw); }
       .suggestion { min-height: 64px; }
     }
@@ -476,6 +552,8 @@
         <span id="brandName">ရွှေမြန်မာ AI</span>
       </div>
       <button class="new-chat" id="newChatBtn" type="button">＋ &nbsp; ဆော့ချက် အသစ်</button>
+      <div class="conversation-heading">စကားဝိုင်းများ</div>
+      <div class="conversation-list" id="conversationList" aria-label="စကားဝိုင်းများ"></div>
       <div class="sidebar-spacer"></div>
       <div class="sidebar-actions">
         <button class="side-button" id="clearChatBtn" type="button">⌫ &nbsp; စကားပြောမှု ရှင်းမည်</button>
@@ -498,6 +576,7 @@
       <div class="composer-wrap">
         <form class="composer" id="inputBar">
           <textarea id="messageInput" rows="1" placeholder="မက်ဆေ့ချ် ရိုက်ထည့်ပါ..." autocomplete="off"></textarea>
+          <button class="composer-tool" id="voiceInputBtn" type="button" aria-label="အသံဖြင့် မေးရန်" title="အသံဖြင့် မေးရန်">🎙</button>
           <button id="sendBtn" type="submit" aria-label="Send">↑</button>
         </form>
         <div class="composer-note">AI အဖြေများသည် မှားယွင်းနိုင်ပါသည်။ အရေးကြီးသော အချက်အလက်ကို ပြန်လည်စစ်ဆေးပါ။</div>
@@ -538,7 +617,9 @@
       name: "SM_BOT_NAME",
       key: "SM_GROQ_KEY",
       prompt: "SM_SYSTEM_PROMPT",
-      history: "SM_CHAT_HISTORY"
+      history: "SM_CHAT_HISTORY",
+      conversations: "SM_CONVERSATIONS",
+      activeConversation: "SM_ACTIVE_CONVERSATION"
     };
 
     const API_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
@@ -557,23 +638,78 @@
       key: document.getElementById("apiKeyInput"),
       prompt: document.getElementById("systemPromptInput"),
       brandName: document.getElementById("brandName"),
-      headerTitle: document.getElementById("headerTitle")
+      headerTitle: document.getElementById("headerTitle"),
+      conversationList: document.getElementById("conversationList"),
+      newChat: document.getElementById("newChatBtn"),
+      voiceInput: document.getElementById("voiceInputBtn"),
+      composerNote: document.querySelector(".composer-note")
     };
 
-    let chatHistory = loadHistory();
-    let abortController = null;
+    function createConversation(title = "စကားဝိုင်းအသစ်", messages = []) {
+      return {
+        id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        title,
+        updatedAt: Date.now(),
+        messages
+      };
+    }
 
-    function loadHistory() {
+    function loadConversations() {
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "[]");
-        return Array.isArray(saved) ? saved.filter(item => item.role && item.content).slice(-30) : [];
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.conversations) || "null");
+        if (Array.isArray(saved)) {
+          const valid = saved.filter(item => item && typeof item.id === "string")
+            .map(item => ({
+              id: item.id,
+              title: typeof item.title === "string" && item.title.trim() ? item.title : "စကားဝိုင်းအသစ်",
+              updatedAt: Number(item.updatedAt) || Date.now(),
+              messages: Array.isArray(item.messages)
+                ? item.messages.filter(message =>
+                  message && ["user", "assistant"].includes(message.role) && typeof message.content === "string"
+                ).slice(-60)
+                : []
+            }));
+          if (valid.length) return valid;
+        }
       } catch {
-        return [];
+        // A malformed saved list is replaced by a fresh conversation or legacy history.
+      }
+
+      try {
+        const legacy = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "[]");
+        const messages = Array.isArray(legacy)
+          ? legacy.filter(message =>
+            message && ["user", "assistant"].includes(message.role) && typeof message.content === "string"
+          ).slice(-60)
+          : [];
+        return [createConversation(messages.length ? "ယခင်စကားဝိုင်း" : "စကားဝိုင်းအသစ်", messages)];
+      } catch {
+        return [createConversation()];
       }
     }
 
+    let conversations = loadConversations();
+    let activeConversationId = localStorage.getItem(STORAGE_KEYS.activeConversation);
+    if (!conversations.some(conversation => conversation.id === activeConversationId)) {
+      activeConversationId = conversations[0].id;
+    }
+    let chatHistory = conversations.find(conversation => conversation.id === activeConversationId).messages;
+    let abortController = null;
+    let isSending = false;
+
     function saveHistory() {
+      const conversation = conversations.find(item => item.id === activeConversationId);
+      if (!conversation) return;
+      conversation.messages = chatHistory.slice(-60);
+      conversation.updatedAt = Date.now();
+      const firstUserMessage = chatHistory.find(message => message.role === "user");
+      if (firstUserMessage && conversation.title === "စကားဝိုင်းအသစ်") {
+        conversation.title = firstUserMessage.content.trim().slice(0, 32) || conversation.title;
+      }
+      localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
+      localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
       localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(chatHistory.slice(-30)));
+      renderConversations();
     }
 
     function loadSettings() {
@@ -597,7 +733,7 @@
 
     function renderMessage(role, content, options = {}) {
       const message = document.createElement("div");
-      message.className = `message ${role}`;
+      message.className = `message ${role}${options.loading ? " loading" : ""}`;
 
       const avatar = document.createElement("div");
       avatar.className = "avatar";
@@ -608,31 +744,70 @@
 
       const text = document.createElement("div");
       text.className = "message-content";
-      text.innerHTML = escapeHtml(content).replace(/```([\s\S]*?)```/g, "<pre>$1</pre>").replace(/\n/g, "<br>");
+      renderContent(text, content);
 
       const meta = document.createElement("div");
       meta.className = "message-meta";
       const time = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       meta.textContent = time;
 
-      if (role === "assistant") {
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "copy-button";
-        copy.textContent = "Copy";
-        copy.addEventListener("click", async () => {
-          await navigator.clipboard.writeText(content);
-          copy.textContent = "Copied";
-          setTimeout(() => { copy.textContent = "Copy"; }, 1200);
-        });
-        meta.appendChild(copy);
-      }
-
-      body.append(text, meta);
+      if (role === "assistant" && !options.loading) addAssistantActions(meta, content);
+      body.append(text);
+      if (!options.loading) body.append(meta);
       message.append(avatar, body);
       elements.chat.appendChild(message);
       elements.chat.scrollTop = elements.chat.scrollHeight;
       return text;
+    }
+
+    function renderContent(element, content) {
+      element.innerHTML = escapeHtml(content)
+        .replace(/```([\s\S]*?)```/g, "<pre>$1</pre>")
+        .replace(/\n/g, "<br>");
+    }
+
+    function addAssistantActions(meta, content) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "copy-button";
+      copy.textContent = "Copy";
+      copy.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(content);
+        copy.textContent = "Copied";
+        setTimeout(() => { copy.textContent = "Copy"; }, 1200);
+      });
+
+      const speak = document.createElement("button");
+      speak.type = "button";
+      speak.className = "copy-button";
+      speak.textContent = "🔊 ဖတ်ပြ";
+      speak.addEventListener("click", () => {
+        try {
+          speakText(content);
+        } catch (error) {
+          showComposerNote(error.message);
+        }
+      });
+      meta.append(copy, speak);
+    }
+
+    function showComposerNote(message, resetAfter = 4000) {
+      elements.composerNote.textContent = message;
+      if (resetAfter) {
+        window.setTimeout(() => {
+          elements.composerNote.textContent = "AI အဖြေများသည် မှားယွင်းနိုင်ပါသည်။ အရေးကြီးသော အချက်အလက်ကို ပြန်လည်စစ်ဆေးပါ။";
+        }, resetAfter);
+      }
+    }
+
+    function speakText(text) {
+      if (!("speechSynthesis" in window) || !("SpeechSynthesisUtterance" in window)) {
+        throw new Error("ဤ browser တွင် အသံဖတ်ပြခြင်းကို မပံ့ပိုးပါ။");
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.lang = "my-MM";
+      window.speechSynthesis.speak(utterance);
     }
 
     function renderWelcome() {
@@ -653,12 +828,97 @@
       elements.chat.innerHTML = "";
       if (!chatHistory.length) {
         renderWelcome();
-        return;
+      } else {
+        chatHistory.forEach(item => renderMessage(item.role, item.content));
       }
-      chatHistory.forEach(item => renderMessage(item.role, item.content));
+      renderConversations();
     }
 
-    async function getAIReply(userText) {
+    function renderConversations() {
+      elements.conversationList.innerHTML = "";
+      [...conversations].sort((a, b) => b.updatedAt - a.updatedAt).forEach(conversation => {
+        const row = document.createElement("div");
+        row.className = `conversation-item${conversation.id === activeConversationId ? " active" : ""}`;
+
+        const select = document.createElement("button");
+        select.type = "button";
+        select.className = "conversation-select";
+        select.textContent = conversation.title;
+        select.title = conversation.title;
+        select.disabled = isSending;
+        select.addEventListener("click", () => {
+          if (isSending) return;
+          activeConversationId = conversation.id;
+          chatHistory = conversation.messages;
+          localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
+          renderHistory();
+          elements.sidebar.classList.remove("open");
+        });
+
+        const rename = document.createElement("button");
+        rename.type = "button";
+        rename.className = "conversation-action";
+        rename.textContent = "✎";
+        rename.title = "အမည်ပြောင်းရန်";
+        rename.setAttribute("aria-label", `${conversation.title} အမည်ပြောင်းရန်`);
+        rename.disabled = isSending;
+        rename.addEventListener("click", () => {
+          const title = window.prompt("စကားဝိုင်းအမည်", conversation.title);
+          if (title && title.trim()) {
+            conversation.title = title.trim().slice(0, 60);
+            conversation.updatedAt = Date.now();
+            persistConversations();
+            renderConversations();
+          }
+        });
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "conversation-action delete";
+        remove.textContent = "×";
+        remove.title = "ဖျက်ရန်";
+        remove.setAttribute("aria-label", `${conversation.title} ဖျက်ရန်`);
+        remove.disabled = isSending;
+        remove.addEventListener("click", () => deleteConversation(conversation.id));
+
+        row.append(select, rename, remove);
+        elements.conversationList.appendChild(row);
+      });
+      elements.newChat.disabled = isSending;
+    }
+
+    function persistConversations() {
+      localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
+      localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
+    }
+
+    function startNewConversation() {
+      if (isSending) return;
+      const conversation = createConversation();
+      conversations.unshift(conversation);
+      activeConversationId = conversation.id;
+      chatHistory = conversation.messages;
+      persistConversations();
+      renderHistory();
+      elements.sidebar.classList.remove("open");
+      elements.input.focus();
+    }
+
+    function deleteConversation(id) {
+      if (isSending) return;
+      const conversation = conversations.find(item => item.id === id);
+      if (!conversation || !window.confirm(`"${conversation.title}" ကို ဖျက်မှာ သေချာပါသလား?`)) return;
+      conversations = conversations.filter(item => item.id !== id);
+      if (!conversations.length) conversations.push(createConversation());
+      if (activeConversationId === id) {
+        activeConversationId = conversations[0].id;
+        chatHistory = conversations[0].messages;
+      }
+      persistConversations();
+      renderHistory();
+    }
+
+    async function getAIReply(onChunk) {
       const apiKey = (localStorage.getItem(STORAGE_KEYS.key) || "").trim();
       const systemPrompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
       if (!apiKey) throw new Error("API key မထည့်ရသေးပါ။ ဆက်တင်မှ Groq API key ကို ထည့်သွင်းပါ။");
@@ -666,8 +926,7 @@
       abortController = new AbortController();
       const messages = [
         { role: "system", content: systemPrompt },
-        ...chatHistory.map(({ role, content }) => ({ role, content })),
-        { role: "user", content: userText }
+        ...chatHistory.map(({ role, content }) => ({ role, content }))
       ];
 
       const response = await fetch(API_ENDPOINT, {
@@ -680,19 +939,55 @@
           model: API_MODEL,
           messages,
           temperature: 0.7,
-          stream: false
+          stream: true
         }),
         signal: abortController.signal
       });
 
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || `HTTP ${response.status}`);
-      return data.choices?.[0]?.message?.content?.trim() || "အဖြေမရရှိပါ။";
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error?.message || `HTTP ${response.status}`);
+      }
+
+      if (!response.body) {
+        const data = await response.json();
+        if (data.error) throw new Error(data.error.message || "API request မအောင်မြင်ပါ။");
+        return data.choices?.[0]?.message?.content?.trim() || "အဖြေမရရှိပါ။";
+      }
+
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let reply = "";
+
+      function processEventLine(line) {
+        if (!line.startsWith("data:")) return;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === "[DONE]") return;
+        const event = JSON.parse(payload);
+        if (event.error) throw new Error(event.error.message || "API request မအောင်မြင်ပါ။");
+        const delta = event.choices?.[0]?.delta?.content;
+        if (typeof delta === "string" && delta) {
+          reply += delta;
+          onChunk(reply);
+        }
+      }
+
+      while (true) {
+        const { done, value } = await reader.read();
+        buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+        const lines = buffer.split(/\r?\n/);
+        buffer = lines.pop() || "";
+        lines.forEach(processEventLine);
+        if (done) break;
+      }
+      if (buffer.trim()) processEventLine(buffer);
+      return reply.trim() || "အဖြေမရရှိပါ။";
     }
 
     async function sendMessage(text) {
       const cleanText = text.trim();
-      if (!cleanText) return;
+      if (!cleanText || isSending) return;
 
       if (!chatHistory.length) elements.chat.innerHTML = "";
       renderMessage("user", cleanText);
@@ -701,40 +996,35 @@
 
       elements.input.value = "";
       resizeInput();
+      isSending = true;
       elements.send.disabled = true;
       elements.send.textContent = "••";
+      renderConversations();
 
-      const loading = renderMessage("assistant", "စဉ်းစားနေပါသည်...");
+      const loading = renderMessage("assistant", "စဉ်းစားနေပါသည်...", { loading: true });
 
       try {
-        const reply = await getAIReply(cleanText);
-        loading.parentElement.querySelector(".message-meta").remove();
-        loading.innerHTML = escapeHtml(reply).replace(/```([\s\S]*?)```/g, "<pre>$1</pre>").replace(/\n/g, "<br>");
-        chatHistory.push({ role: "assistant", content: reply });
-        saveHistory();
-
+        const reply = await getAIReply(partial => renderContent(loading, partial));
+        renderContent(loading, reply);
         const meta = document.createElement("div");
         meta.className = "message-meta";
         meta.textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        const copy = document.createElement("button");
-        copy.type = "button";
-        copy.className = "copy-button";
-        copy.textContent = "Copy";
-        copy.addEventListener("click", async () => {
-          await navigator.clipboard.writeText(reply);
-          copy.textContent = "Copied";
-          setTimeout(() => { copy.textContent = "Copy"; }, 1200);
-        });
-        meta.appendChild(copy);
+        addAssistantActions(meta, reply);
         loading.parentElement.appendChild(meta);
+        loading.closest(".message").classList.remove("loading");
+        chatHistory.push({ role: "assistant", content: reply });
+        saveHistory();
       } catch (error) {
         loading.textContent = error.name === "AbortError"
           ? "စကားပြောမှုကို ရပ်လိုက်ပါပြီ။"
           : `Error: ${error.message}`;
+        loading.closest(".message").classList.remove("loading");
       } finally {
+        isSending = false;
         elements.send.disabled = false;
         elements.send.textContent = "↑";
         abortController = null;
+        renderConversations();
         elements.chat.scrollTop = elements.chat.scrollHeight;
       }
     }
@@ -742,6 +1032,67 @@
     function resizeInput() {
       elements.input.style.height = "auto";
       elements.input.style.height = `${Math.min(elements.input.scrollHeight, 160)}px`;
+    }
+
+    function setupVoiceInput() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        elements.voiceInput.disabled = true;
+        elements.voiceInput.title = "ဤ browser တွင် အသံဖြင့်ရိုက်သွင်းခြင်းကို မပံ့ပိုးပါ";
+        return;
+      }
+
+      const recognition = new SpeechRecognition();
+      let baseText = "";
+      recognition.lang = "my-MM";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+
+      recognition.onstart = () => {
+        baseText = elements.input.value.trim();
+        elements.voiceInput.classList.add("listening");
+        elements.voiceInput.setAttribute("aria-label", "အသံဖမ်းခြင်း ရပ်ရန်");
+        showComposerNote("နားထောင်နေပါသည်... စကားပြောပါ။", 0);
+      };
+
+      recognition.onresult = event => {
+        let finalText = "";
+        let interimText = "";
+        for (let index = 0; index < event.results.length; index += 1) {
+          const transcript = event.results[index][0].transcript;
+          if (event.results[index].isFinal) finalText += transcript;
+          else interimText += transcript;
+        }
+        elements.input.value = [baseText, finalText, interimText].filter(Boolean).join(" ").trim();
+        resizeInput();
+      };
+
+      recognition.onerror = event => {
+        const message = event.error === "not-allowed"
+          ? "မိုက်ခရိုဖုန်းအသုံးပြုခွင့်ကို browser ဆက်တင်မှ ခွင့်ပြုပါ။"
+          : `အသံဖမ်းမရပါ: ${event.error}`;
+        showComposerNote(message);
+      };
+
+      recognition.onend = () => {
+        elements.voiceInput.classList.remove("listening");
+        elements.voiceInput.setAttribute("aria-label", "အသံဖြင့် မေးရန်");
+        if (elements.composerNote.textContent.startsWith("နားထောင်နေပါသည်")) {
+          showComposerNote("အသံဖြင့်ရိုက်သွင်းပြီးနောက် မက်ဆေ့ချ်ကို ပို့ပါ။");
+        }
+      };
+
+      elements.voiceInput.addEventListener("click", () => {
+        if (elements.voiceInput.classList.contains("listening")) {
+          recognition.stop();
+          return;
+        }
+        try {
+          recognition.start();
+        } catch (error) {
+          showComposerNote(`အသံဖမ်းစတင်မရပါ: ${error.message}`);
+        }
+      });
     }
 
     function openSettings() {
@@ -779,16 +1130,16 @@
       elements.key.value = "";
     });
 
-    document.getElementById("newChatBtn").addEventListener("click", () => {
-      chatHistory = [];
-      saveHistory();
-      renderWelcome();
-      elements.sidebar.classList.remove("open");
-      elements.input.focus();
-    });
+    elements.newChat.addEventListener("click", startNewConversation);
 
     document.getElementById("clearChatBtn").addEventListener("click", () => {
+      if (isSending) return;
       chatHistory = [];
+      const conversation = conversations.find(item => item.id === activeConversationId);
+      if (conversation) {
+        conversation.messages = chatHistory;
+        conversation.title = "စကားဝိုင်းအသစ်";
+      }
       saveHistory();
       renderWelcome();
       elements.sidebar.classList.remove("open");
@@ -822,6 +1173,8 @@
 
     loadSettings();
     renderHistory();
+    setupVoiceInput();
+    persistConversations();
   </script>
 </body>
 </html>
