@@ -21,6 +21,7 @@
     }
 
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
 
     html, body {
       height: 100%;
@@ -711,6 +712,9 @@
 
     .modal {
       width: min(520px, 100%);
+      max-height: 90dvh;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr) auto;
       border: 1px solid var(--line);
       border-radius: 18px;
       background: var(--panel);
@@ -734,6 +738,7 @@
       display: grid;
       gap: 14px;
       padding: 18px;
+      overflow-y: auto;
     }
 
     .field {
@@ -807,6 +812,43 @@
       color: #f87171;
     }
 
+    .admin-section {
+      display: grid;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+    }
+
+    .admin-section h3 { margin: 0; font-size: 14px; }
+
+    .user-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 8px;
+      padding: 9px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: var(--bg);
+    }
+
+    .user-email {
+      min-width: 0;
+      overflow-wrap: anywhere;
+      font-size: 12px;
+    }
+
+    .user-status { color: var(--muted); font-size: 10px; }
+    .user-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; }
+    .user-controls .button { height: 32px; padding: 0 8px; font-size: 11px; }
+    .user-controls select { width: auto; min-width: 74px; padding: 5px; }
+    .admin-users { display: grid; gap: 7px; max-height: 220px; overflow-y: auto; }
+    .auth-note { min-height: 18px; color: var(--muted); font-size: 12px; }
+    .auth-note.error { color: #f87171; }
+    .auth-note.success { color: #4ade80; }
+    .signed-in-email { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+    #accountModal .modal { width: min(420px, 100%); }
+
     .mobile-menu { display: none; }
 
     @media (max-width: 760px) {
@@ -860,7 +902,7 @@
       <div class="sidebar-spacer"></div>
       <div class="sidebar-actions">
         <button class="side-button" id="clearChatBtn" type="button">⌫ &nbsp; စကားပြောမှု ရှင်းမည်</button>
-        <button class="side-button" id="toggleSettingsBtn" type="button">⚙ &nbsp; ဆက်တင်</button>
+        <button class="side-button" id="toggleSettingsBtn" type="button" hidden>⚙ &nbsp; Admin ဆက်တင်</button>
       </div>
     </aside>
 
@@ -873,6 +915,7 @@
         </div>
         <div class="topbar-actions">
           <button class="icon-button scene-toggle active" id="toggleSceneBtn" type="button" aria-label="3D အခန်းဖျောက်ရန်" aria-pressed="true" title="3D အခန်းပြ/ဖျောက်ရန်">3D</button>
+          <button class="icon-button" id="accountBtn" type="button" aria-label="အကောင့်" title="အကောင့်ဝင်ရန်">☻</button>
           <button class="icon-button" id="headerSettingsBtn" type="button" aria-label="Settings">⚙</button>
         </div>
       </header>
@@ -957,11 +1000,21 @@
         <div class="field">
           <label for="apiKeyInput" id="apiKeyLabel">Groq API Key</label>
           <input id="apiKeyInput" type="password" placeholder="gsk_..." autocomplete="off" />
-          <small id="apiKeyHint" class="field-hint">Groq API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။</small>
+          <small id="apiKeyHint" class="field-hint">API key ကို server database တွင် သိမ်းဆည်းပြီး ပုံမှန်အသုံးပြုသူများထံ မပြသပါ။</small>
         </div>
         <div class="field">
           <label for="systemPromptInput">System Prompt</label>
           <textarea id="systemPromptInput" placeholder="AI ကို ဘယ်လိုရည်ရွယ်ချက်နဲ့ အသုံးပြုမလဲ..." ></textarea>
+        </div>
+        <div class="admin-section">
+          <h3>အသုံးပြုသူများ စီမံရန်</h3>
+          <div class="field">
+            <label for="inviteEmailInput">Email ဖြင့် ဖိတ်ခေါ်မည်</label>
+            <input id="inviteEmailInput" type="email" placeholder="user@example.com" autocomplete="email" />
+          </div>
+          <button class="button" id="inviteUserBtn" type="button">အသုံးပြုသူ ဖိတ်ခေါ်မည်</button>
+          <div id="adminUsers" class="admin-users"></div>
+          <div id="adminNote" class="auth-note" aria-live="polite"></div>
         </div>
       </div>
       <div class="modal-footer">
@@ -972,24 +1025,46 @@
     </div>
   </div>
 
+  <div class="modal-backdrop" id="accountModal" role="dialog" aria-modal="true" aria-labelledby="accountTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="accountTitle">အကောင့်</h2>
+        <button class="icon-button" id="closeAccountBtn" type="button" aria-label="ပိတ်ရန်">×</button>
+      </div>
+      <div class="modal-body">
+        <div id="signedInPanel" hidden>
+          <p class="signed-in-email" id="signedInEmail"></p>
+          <p id="accountRoleLabel" class="field-hint"></p>
+          <button class="button danger" id="signOutBtn" type="button">ထွက်မည်</button>
+        </div>
+        <form id="signInForm">
+          <div class="field">
+            <label for="signInEmail">Admin ကဖိတ်ခေါ်ထားတဲ့ Email</label>
+            <input id="signInEmail" type="email" autocomplete="email" required placeholder="name@example.com" />
+          </div>
+          <button class="button primary" type="submit">Login link ပို့ရန်</button>
+        </form>
+        <div id="authNote" class="auth-note" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./vendor/supabase-js-2.120.1.js"></script>
+  <script src="./supabase-config.js"></script>
   <script id="modelViewerScript" type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
   <script>
     const STORAGE_KEYS = {
-      name: "SM_BOT_NAME",
-      key: "SM_GROQ_KEY",
-      geminiKey: "SM_GEMINI_KEY",
-      provider: "SM_AI_PROVIDER",
-      prompt: "SM_SYSTEM_PROMPT",
       history: "SM_CHAT_HISTORY",
       conversations: "SM_CONVERSATIONS",
       activeConversation: "SM_ACTIVE_CONVERSATION"
     };
 
-    const API_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-    const API_MODEL = "openai/gpt-oss-120b";
-    const GEMINI_API_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
     const DEFAULT_NAME = "ရွှေမြန်မာ AI";
     const DEFAULT_PROMPT = "မင်းနာမည် ရွှေမြန်မာ AI ဖြစ်တယ်။ ယဉ်ကျေးပြီး ရှင်းလင်းပြတ်သားစွာ မြန်မာလို ကူညီဖြေကြားပါ။";
+    const config = window.SUPABASE_CONFIG || {};
+    const supabaseClient = window.supabase?.createClient && config.url && config.anonKey
+      ? window.supabase.createClient(config.url, config.anonKey)
+      : null;
 
     const elements = {
       chat: document.getElementById("chatArea"),
@@ -998,6 +1073,7 @@
       send: document.getElementById("sendBtn"),
       sidebar: document.getElementById("sidebar"),
       modal: document.getElementById("settingsModal"),
+      accountModal: document.getElementById("accountModal"),
       name: document.getElementById("botNameInput"),
       key: document.getElementById("apiKeyInput"),
       provider: document.getElementById("providerInput"),
@@ -1015,9 +1091,22 @@
       sceneToggle: document.getElementById("toggleSceneBtn"),
       sceneState: document.getElementById("sceneState"),
       characterModel: document.querySelector(".character-model"),
-      roomScene: document.querySelector(".room-scene")
+      roomScene: document.querySelector(".room-scene"),
+      accountButton: document.getElementById("accountBtn"),
+      adminSettingsButton: document.getElementById("toggleSettingsBtn"),
+      signInForm: document.getElementById("signInForm"),
+      signInEmail: document.getElementById("signInEmail"),
+      signedInPanel: document.getElementById("signedInPanel"),
+      signedInEmail: document.getElementById("signedInEmail"),
+      accountRoleLabel: document.getElementById("accountRoleLabel"),
+      authNote: document.getElementById("authNote"),
+      adminNote: document.getElementById("adminNote"),
+      adminUsers: document.getElementById("adminUsers")
     };
 
+    let currentUser = null;
+    let currentProfile = null;
+    let appSettings = null;
     function createConversation(title = "စကားဝိုင်းအသစ်", messages = []) {
       return {
         id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
@@ -1029,7 +1118,7 @@
 
     function loadConversations() {
       try {
-        const saved = JSON.parse(localStorage.getItem(STORAGE_KEYS.conversations) || "null");
+        const saved = JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.conversations)) || "null");
         if (Array.isArray(saved)) {
           const valid = saved.filter(item => item && typeof item.id === "string")
             .map(item => ({
@@ -1049,7 +1138,7 @@
       }
 
       try {
-        const legacy = JSON.parse(localStorage.getItem(STORAGE_KEYS.history) || "[]");
+        const legacy = JSON.parse(localStorage.getItem(userStorageKey(STORAGE_KEYS.history)) || "[]");
         const messages = Array.isArray(legacy)
           ? legacy.filter(message =>
             message && ["user", "assistant"].includes(message.role) && typeof message.content === "string"
@@ -1061,16 +1150,27 @@
       }
     }
 
-    let conversations = loadConversations();
-    let activeConversationId = localStorage.getItem(STORAGE_KEYS.activeConversation);
-    if (!conversations.some(conversation => conversation.id === activeConversationId)) {
-      activeConversationId = conversations[0].id;
-    }
-    let chatHistory = conversations.find(conversation => conversation.id === activeConversationId).messages;
+    let conversations = [];
+    let activeConversationId = null;
+    let chatHistory = [];
     let abortController = null;
     let isSending = false;
 
+    function userStorageKey(key) {
+      return `${key}:${currentUser.id}`;
+    }
+
+    function initializeUserConversations() {
+      conversations = loadConversations();
+      activeConversationId = localStorage.getItem(userStorageKey(STORAGE_KEYS.activeConversation));
+      if (!conversations.some(conversation => conversation.id === activeConversationId)) {
+        activeConversationId = conversations[0].id;
+      }
+      chatHistory = conversations.find(conversation => conversation.id === activeConversationId).messages;
+    }
+
     function saveHistory() {
+      if (!currentUser) return;
       const conversation = conversations.find(item => item.id === activeConversationId);
       if (!conversation) return;
       conversation.messages = chatHistory.slice(-60);
@@ -1079,33 +1179,250 @@
       if (firstUserMessage && conversation.title === "စကားဝိုင်းအသစ်") {
         conversation.title = firstUserMessage.content.trim().slice(0, 32) || conversation.title;
       }
-      localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
-      localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
-      localStorage.setItem(STORAGE_KEYS.history, JSON.stringify(chatHistory.slice(-30)));
+      localStorage.setItem(userStorageKey(STORAGE_KEYS.conversations), JSON.stringify(conversations));
+      localStorage.setItem(userStorageKey(STORAGE_KEYS.activeConversation), activeConversationId);
+      localStorage.setItem(userStorageKey(STORAGE_KEYS.history), JSON.stringify(chatHistory.slice(-30)));
       renderConversations();
     }
 
-    function loadSettings() {
-      const name = (localStorage.getItem(STORAGE_KEYS.name) || DEFAULT_NAME).trim() || DEFAULT_NAME;
-      const provider = localStorage.getItem(STORAGE_KEYS.provider) === "gemini" ? "gemini" : "groq";
-      const prompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
+    function setAuthNote(element, message, kind = "") {
+      element.textContent = message;
+      element.className = `auth-note${kind ? ` ${kind}` : ""}`;
+    }
+
+    function renderAuthState() {
+      const signedIn = Boolean(currentUser);
+      const isAdmin = currentProfile?.role === "admin";
+      elements.signedInPanel.hidden = !signedIn;
+      elements.signInForm.hidden = signedIn;
+      elements.signedInEmail.textContent = currentUser?.email || "";
+      elements.accountRoleLabel.textContent = isAdmin ? "Admin အကောင့်" : "အသုံးပြုသူအကောင့်";
+      elements.accountButton.title = signedIn ? currentUser.email : "အကောင့်ဝင်ရန်";
+      elements.adminSettingsButton.hidden = !isAdmin;
+      document.getElementById("headerSettingsBtn").hidden = !isAdmin;
+      elements.input.disabled = !signedIn;
+      elements.send.disabled = !signedIn || isSending;
+      elements.newChat.disabled = !signedIn || isSending;
+      if (signedIn && isAdmin) {
+        elements.accountButton.textContent = "A";
+      } else {
+        elements.accountButton.textContent = signedIn ? "U" : "☻";
+      }
+    }
+
+    async function loadAppSettings() {
+      const { data, error } = await supabaseClient
+        .from("app_settings")
+        .select("bot_name,provider,system_prompt")
+        .eq("id", 1)
+        .single();
+      if (error) throw error;
+
+      appSettings = data;
+      const name = data.bot_name?.trim() || DEFAULT_NAME;
       elements.brandName.textContent = name;
       elements.headerTitle.textContent = name;
       document.title = name;
-      elements.name.value = name;
-      elements.provider.value = provider;
-      elements.key.value = (localStorage.getItem(provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key) || "").trim();
-      updateProviderSettings();
-      elements.prompt.value = prompt;
     }
 
-    function updateProviderSettings() {
-      const isGemini = elements.provider.value === "gemini";
-      elements.keyLabel.textContent = isGemini ? "Gemini API Key" : "Groq API Key";
-      elements.key.placeholder = isGemini ? "AIza..." : "gsk_...";
-      elements.keyHint.textContent = isGemini
-        ? "Gemini API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။ Key ကို မျှဝေမထားပါနှင့်။"
-        : "Groq API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။ Key ကို မျှဝေမထားပါနှင့်။";
+    async function handleSession(session) {
+      const nextUser = session?.user || null;
+      if (nextUser && nextUser.id === currentUser?.id) {
+        renderAuthState();
+        return;
+      }
+
+      if (abortController) abortController.abort();
+      isSending = false;
+      abortController = null;
+      currentUser = nextUser;
+      currentProfile = null;
+      conversations = [];
+      chatHistory = [];
+      activeConversationId = null;
+
+      if (!currentUser) {
+        elements.chat.innerHTML = "";
+        renderWelcome();
+        renderConversations();
+        renderAuthState();
+        elements.accountModal.classList.add("open");
+        setAuthNote(elements.authNote, "ဖိတ်ခေါ်ထားတဲ့ email နဲ့ login link တောင်းပါ။");
+        return;
+      }
+
+      const { data: profile, error } = await supabaseClient
+        .from("profiles")
+        .select("id,email,role")
+        .eq("id", currentUser.id)
+        .single();
+      if (error) {
+        setAuthNote(elements.authNote, `Account အချက်အလက် မရပါ: ${error.message}`, "error");
+        await supabaseClient.auth.signOut();
+        return;
+      }
+
+      currentProfile = profile;
+      initializeUserConversations();
+      renderHistory();
+      renderAuthState();
+      elements.accountModal.classList.remove("open");
+      try {
+        await loadAppSettings();
+      } catch (settingsError) {
+        showComposerNote(`Server ဆက်တင် မရပါ: ${settingsError.message}`, 0);
+      }
+    }
+
+    async function initializeAuth() {
+      if (!supabaseClient) {
+        renderAuthState();
+        elements.accountModal.classList.add("open");
+        const message = !window.supabase?.createClient
+          ? "Supabase authentication library မဖွင့်နိုင်ပါ။ Internet ချိတ်ဆက်မှုကို စစ်ဆေးပါ။"
+          : "Supabase project URL နဲ့ public anon key ကို supabase-config.js ထဲမှာ သတ်မှတ်ပြီး Edge Functions ကို deploy လုပ်ရန် လိုပါသည်။";
+        setAuthNote(elements.authNote, message, "error");
+        return;
+      }
+
+      supabaseClient.auth.onAuthStateChange((_event, session) => {
+        window.setTimeout(() => handleSession(session), 0);
+      });
+      const { data, error } = await supabaseClient.auth.getSession();
+      if (error) {
+        setAuthNote(elements.authNote, error.message, "error");
+        return;
+      }
+      await handleSession(data.session);
+    }
+
+    async function callAdminFunction(body) {
+      const { data, error } = await supabaseClient.functions.invoke("admin-users", { body });
+      if (error) {
+        const detail = await error.context?.json?.().catch(() => null);
+        throw new Error(detail?.error || error.message);
+      }
+      if (data?.error) throw new Error(data.error);
+      return data;
+    }
+
+    async function loadAdminSettings() {
+      if (currentProfile?.role !== "admin") throw new Error("Admin ခွင့်ပြုချက်မရှိပါ။");
+      const { data, error } = await supabaseClient
+        .from("app_settings")
+        .select("bot_name,provider,system_prompt")
+        .eq("id", 1)
+        .single();
+      if (error) throw error;
+
+      elements.name.value = data.bot_name || DEFAULT_NAME;
+      let provider = data.provider === "gemini" ? "gemini" : "groq";
+      elements.prompt.value = data.system_prompt || DEFAULT_PROMPT;
+
+      const { data: keyRows, error: keyError } = await supabaseClient
+        .from("provider_api_keys")
+        .select("provider,api_key");
+      if (keyError) throw keyError;
+      let keyData = keyRows.find(item => item.provider === provider);
+      if (!keyData && keyRows.length) {
+        provider = keyRows[0].provider;
+        keyData = keyRows[0];
+      }
+
+      let legacyKey = "";
+      if (!keyData?.api_key) {
+        const oldProvider = localStorage.getItem("SM_AI_PROVIDER") === "gemini" ? "gemini" : "groq";
+        const oldGroqKey = localStorage.getItem("SM_GROQ_KEY") || "";
+        const oldGeminiKey = localStorage.getItem("SM_GEMINI_KEY") || "";
+        if (oldProvider === "gemini" && oldGeminiKey) {
+          provider = "gemini";
+          legacyKey = oldGeminiKey;
+        } else if (oldGroqKey) {
+          provider = "groq";
+          legacyKey = oldGroqKey;
+        } else if (oldGeminiKey) {
+          provider = "gemini";
+          legacyKey = oldGeminiKey;
+        }
+      }
+
+      elements.provider.value = provider;
+      elements.keyLabel.textContent = provider === "gemini" ? "Gemini API Key" : "Groq API Key";
+      elements.key.placeholder = provider === "gemini" ? "AIza..." : "gsk_...";
+      elements.key.value = keyData?.api_key || legacyKey;
+      elements.keyHint.textContent = legacyKey
+        ? "ယခင် browser ထဲရှိ key ကို တွေ့ပါသည်။ Save လုပ်မှ server တွင် လုံခြုံစွာ သိမ်းပါမည်။"
+        : "API key ကို server database တွင် သိမ်းဆည်းပြီး ပုံမှန်အသုံးပြုသူများထံ မပြသပါ။";
+
+      await loadAdminUsers();
+    }
+
+    async function loadAdminUsers() {
+      elements.adminUsers.replaceChildren();
+      const users = await callAdminFunction({ action: "list" });
+      users.forEach(user => {
+        const row = document.createElement("div");
+        row.className = "user-row";
+
+        const identity = document.createElement("div");
+        identity.className = "user-email";
+        identity.textContent = user.email || user.id;
+        const status = document.createElement("div");
+        status.className = "user-status";
+        status.textContent = user.disabled ? "ပိတ်ထား" : "အသက်ဝင်";
+
+        const controls = document.createElement("div");
+        controls.className = "user-controls";
+        const role = document.createElement("select");
+        role.setAttribute("aria-label", `${user.email} role`);
+        role.innerHTML = '<option value="user">User</option><option value="admin">Admin</option>';
+        role.value = user.role;
+        role.disabled = user.id === currentUser.id;
+        role.addEventListener("change", async () => {
+          try {
+            await callAdminFunction({ action: "set-role", userId: user.id, role: role.value });
+            await loadAdminUsers();
+            setAuthNote(elements.adminNote, "Role ပြောင်းပြီးပါပြီ။", "success");
+          } catch (error) {
+            role.value = user.role;
+            setAuthNote(elements.adminNote, error.message, "error");
+          }
+        });
+
+        const disable = document.createElement("button");
+        disable.type = "button";
+        disable.className = "button";
+        disable.textContent = user.disabled ? "ဖွင့်မည်" : "ပိတ်မည်";
+        disable.disabled = user.id === currentUser.id;
+        disable.addEventListener("click", async () => {
+          try {
+            await callAdminFunction({ action: "set-disabled", userId: user.id, disabled: !user.disabled });
+            await loadAdminUsers();
+            setAuthNote(elements.adminNote, "Account အခြေအနေ ပြင်ဆင်ပြီးပါပြီ။", "success");
+          } catch (error) {
+            setAuthNote(elements.adminNote, error.message, "error");
+          }
+        });
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "button danger";
+        remove.textContent = "ဖျက်";
+        remove.disabled = user.id === currentUser.id;
+        remove.addEventListener("click", async () => {
+          if (!window.confirm(`${user.email} account ကို ဖျက်မှာ သေချာပါသလား?`)) return;
+          try {
+            await callAdminFunction({ action: "delete", userId: user.id });
+            await loadAdminUsers();
+            setAuthNote(elements.adminNote, "Account ဖျက်ပြီးပါပြီ။", "success");
+          } catch (error) {
+            setAuthNote(elements.adminNote, error.message, "error");
+          }
+        });
+        controls.append(role, disable, remove);
+        row.append(identity, status, controls);
+        elements.adminUsers.appendChild(row);
+      });
     }
 
     function escapeHtml(value) {
@@ -1234,10 +1551,10 @@
         select.title = conversation.title;
         select.disabled = isSending;
         select.addEventListener("click", () => {
-          if (isSending) return;
+          if (isSending || !currentUser) return;
           activeConversationId = conversation.id;
           chatHistory = conversation.messages;
-          localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
+          localStorage.setItem(userStorageKey(STORAGE_KEYS.activeConversation), activeConversationId);
           renderHistory();
           elements.sidebar.classList.remove("open");
         });
@@ -1271,16 +1588,17 @@
         row.append(select, rename, remove);
         elements.conversationList.appendChild(row);
       });
-      elements.newChat.disabled = isSending;
+      elements.newChat.disabled = !currentUser || isSending;
     }
 
     function persistConversations() {
-      localStorage.setItem(STORAGE_KEYS.conversations, JSON.stringify(conversations));
-      localStorage.setItem(STORAGE_KEYS.activeConversation, activeConversationId);
+      if (!currentUser) return;
+      localStorage.setItem(userStorageKey(STORAGE_KEYS.conversations), JSON.stringify(conversations));
+      localStorage.setItem(userStorageKey(STORAGE_KEYS.activeConversation), activeConversationId);
     }
 
     function startNewConversation() {
-      if (isSending) return;
+      if (isSending || !currentUser) return;
       const conversation = createConversation();
       conversations.unshift(conversation);
       activeConversationId = conversation.id;
@@ -1306,58 +1624,35 @@
     }
 
     async function getAIReply(onChunk) {
-      const provider = localStorage.getItem(STORAGE_KEYS.provider) === "gemini" ? "gemini" : "groq";
-      const apiKeyStorageKey = provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
-      const apiKey = (localStorage.getItem(apiKeyStorageKey) || "").trim();
-      const systemPrompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
-      const providerName = provider === "gemini" ? "Gemini" : "Groq";
-      if (!apiKey) throw new Error(`API key မထည့်ရသေးပါ။ ဆက်တင်မှ ${providerName} API key ကို ထည့်သွင်းပါ။`);
+      if (!currentUser) throw new Error("Chat အသုံးပြုရန် login လုပ်ပါ။");
 
       abortController = new AbortController();
-      const isGemini = provider === "gemini";
-      const response = await fetch(isGemini ? GEMINI_API_ENDPOINT : API_ENDPOINT, {
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.getSession();
+      if (sessionError) throw sessionError;
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Login သက်တမ်းကုန်သွားပါပြီ။ ပြန်ဝင်ပါ။");
+
+      const response = await fetch(`${config.url}/functions/v1/chat`, {
         method: "POST",
-        headers: isGemini
-          ? {
-            "Content-Type": "application/json",
-            "x-goog-api-key": apiKey
-          }
-          : {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`
-          },
-        body: JSON.stringify(isGemini
-          ? {
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: chatHistory.map(({ role, content }) => ({
-              role: role === "assistant" ? "model" : "user",
-              parts: [{ text: content }]
-            })),
-            generationConfig: { temperature: 0.7 }
-          }
-          : {
-            model: API_MODEL,
-            messages: [
-              { role: "system", content: systemPrompt },
-              ...chatHistory.map(({ role, content }) => ({ role, content }))
-            ],
-            temperature: 0.7,
-            stream: true
-          }),
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": config.anonKey,
+          "Authorization": `Bearer ${accessToken}`
+        },
+        body: JSON.stringify({ messages: chatHistory }),
         signal: abortController.signal
       });
 
       if (!response.ok) {
         const data = await response.json();
-        throw new Error(data.error?.message || `HTTP ${response.status}`);
+        const message = typeof data.error === "string" ? data.error : data.error?.message;
+        throw new Error(message || `HTTP ${response.status}`);
       }
 
       if (!response.body) {
         const data = await response.json();
         if (data.error) throw new Error(data.error.message || "API request မအောင်မြင်ပါ။");
-        const content = isGemini
-          ? (data.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("")
-          : data.choices?.[0]?.message?.content;
+        const content = data.choices?.[0]?.message?.content;
         return content?.trim() || "အဖြေမရရှိပါ။";
       }
 
@@ -1372,9 +1667,7 @@
         if (!payload || payload === "[DONE]") return;
         const event = JSON.parse(payload);
         if (event.error) throw new Error(event.error.message || "API request မအောင်မြင်ပါ။");
-        const chunk = isGemini
-          ? (event.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("")
-          : event.choices?.[0]?.delta?.content;
+        const chunk = event.choices?.[0]?.delta?.content;
         if (typeof chunk === "string" && chunk) {
           reply += chunk;
           onChunk(reply);
@@ -1396,6 +1689,11 @@
     async function sendMessage(text) {
       const cleanText = text.trim();
       if (!cleanText || isSending) return;
+      if (!currentUser) {
+        elements.accountModal.classList.add("open");
+        setAuthNote(elements.authNote, "Chat အသုံးပြုရန် login လုပ်ပါ။");
+        return;
+      }
 
       if (!chatHistory.length) elements.chat.innerHTML = "";
       renderMessage("user", cleanText);
@@ -1438,7 +1736,7 @@
       } finally {
         setSceneState("အသင့်ရှိ", false);
         isSending = false;
-        elements.send.disabled = false;
+        elements.send.disabled = !currentUser;
         elements.send.textContent = "↑";
         abortController = null;
         renderConversations();
@@ -1535,10 +1833,20 @@
       });
     }
 
-    function openSettings() {
-      loadSettings();
+    async function openSettings() {
+      if (currentProfile?.role !== "admin") {
+        elements.accountModal.classList.add("open");
+        setAuthNote(elements.authNote, "Admin ခွင့်ပြုချက် လိုအပ်ပါသည်။", "error");
+        return;
+      }
       elements.modal.classList.add("open");
       elements.sidebar.classList.remove("open");
+      setAuthNote(elements.adminNote, "");
+      try {
+        await loadAdminSettings();
+      } catch (error) {
+        setAuthNote(elements.adminNote, error.message, "error");
+      }
       elements.name.focus();
     }
 
@@ -1546,8 +1854,16 @@
       elements.modal.classList.remove("open");
     }
 
+    function closeAccount() {
+      elements.accountModal.classList.remove("open");
+    }
+
     document.getElementById("toggleSettingsBtn").addEventListener("click", openSettings);
     document.getElementById("headerSettingsBtn").addEventListener("click", openSettings);
+    elements.accountButton.addEventListener("click", () => {
+      elements.accountModal.classList.add("open");
+      setAuthNote(elements.authNote, currentUser ? "" : "ဖိတ်ခေါ်ထားတဲ့ email နဲ့ login link တောင်းပါ။");
+    });
     elements.sceneToggle.addEventListener("click", () => {
       const visible = window.matchMedia("(max-width: 760px)").matches
         ? !elements.scenePanel.classList.contains("open")
@@ -1556,40 +1872,130 @@
     });
     document.getElementById("closeSettingsBtn").addEventListener("click", closeSettings);
     document.getElementById("cancelSettingsBtn").addEventListener("click", closeSettings);
+    document.getElementById("closeAccountBtn").addEventListener("click", closeAccount);
     elements.modal.addEventListener("click", event => {
       if (event.target === elements.modal) closeSettings();
     });
+    elements.accountModal.addEventListener("click", event => {
+      if (event.target === elements.accountModal) closeAccount();
+    });
 
-    document.getElementById("saveSettingsBtn").addEventListener("click", () => {
-      const name = elements.name.value.trim() || DEFAULT_NAME;
+    document.getElementById("saveSettingsBtn").addEventListener("click", async () => {
+      if (currentProfile?.role !== "admin") return;
+      const provider = elements.provider.value === "gemini" ? "gemini" : "groq";
       const key = elements.key.value.trim();
-      const provider = elements.provider.value === "gemini" ? "gemini" : "groq";
-      const prompt = elements.prompt.value.trim() || DEFAULT_PROMPT;
-      localStorage.setItem(STORAGE_KEYS.name, name);
-      localStorage.setItem(STORAGE_KEYS.provider, provider);
-      localStorage.setItem(provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key, key);
-      localStorage.setItem(STORAGE_KEYS.prompt, prompt);
-      loadSettings();
-      closeSettings();
+      setAuthNote(elements.adminNote, "သိမ်းဆည်းနေပါသည်...");
+      try {
+        if (key) {
+          const { error: keyError } = await supabaseClient.from("provider_api_keys").upsert(
+            { provider, api_key: key, updated_at: new Date().toISOString() },
+            { onConflict: "provider" }
+          );
+          if (keyError) throw keyError;
+        } else {
+          const { data: existingKey, error: existingKeyError } = await supabaseClient
+            .from("provider_api_keys")
+            .select("provider")
+            .eq("provider", provider)
+            .maybeSingle();
+          if (existingKeyError) throw existingKeyError;
+          if (!existingKey) throw new Error("အသုံးပြုမည့် provider ရဲ့ API key ကို ထည့်ပါ။");
+        }
+
+        const { error } = await supabaseClient.from("app_settings").update({
+          bot_name: elements.name.value.trim() || DEFAULT_NAME,
+          provider,
+          system_prompt: elements.prompt.value.trim() || DEFAULT_PROMPT,
+          updated_at: new Date().toISOString()
+        }).eq("id", 1);
+        if (error) throw error;
+        if (provider === "groq") localStorage.removeItem("SM_GROQ_KEY");
+        if (provider === "gemini") localStorage.removeItem("SM_GEMINI_KEY");
+        await loadAppSettings();
+        await loadAdminSettings();
+        setAuthNote(elements.adminNote, "AI ဆက်တင်များ သိမ်းဆည်းပြီးပါပြီ။", "success");
+      } catch (error) {
+        setAuthNote(elements.adminNote, error.message, "error");
+      }
     });
 
-    document.getElementById("removeKeyBtn").addEventListener("click", () => {
-      const storageKey = elements.provider.value === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
-      localStorage.removeItem(storageKey);
+    document.getElementById("removeKeyBtn").addEventListener("click", async () => {
+      if (currentProfile?.role !== "admin") return;
+      const provider = elements.provider.value;
+      const { error } = await supabaseClient.from("provider_api_keys").delete().eq("provider", provider);
+      if (error) {
+        setAuthNote(elements.adminNote, error.message, "error");
+        return;
+      }
       elements.key.value = "";
+      setAuthNote(elements.adminNote, `${provider} API key ကို ဖယ်ရှားပြီးပါပြီ။`, "success");
     });
 
-    elements.provider.addEventListener("change", () => {
+    elements.provider.addEventListener("change", async () => {
       const provider = elements.provider.value === "gemini" ? "gemini" : "groq";
-      const storageKey = provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
-      elements.key.value = (localStorage.getItem(storageKey) || "").trim();
-      updateProviderSettings();
+      elements.keyLabel.textContent = provider === "gemini" ? "Gemini API Key" : "Groq API Key";
+      elements.key.placeholder = provider === "gemini" ? "AIza..." : "gsk_...";
+      try {
+        const { data, error } = await supabaseClient.from("provider_api_keys")
+          .select("api_key").eq("provider", provider).maybeSingle();
+        if (error) throw error;
+        elements.key.value = data?.api_key || "";
+      } catch (error) {
+        setAuthNote(elements.adminNote, error.message, "error");
+      }
+    });
+
+    elements.signInForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!supabaseClient) {
+        setAuthNote(elements.authNote, "Supabase project URL နဲ့ public key ကို အရင်ထည့်ပါ။", "error");
+        return;
+      }
+      const email = elements.signInEmail.value.trim().toLowerCase();
+      setAuthNote(elements.authNote, "Login link ပို့နေပါသည်...");
+      try {
+        const { error } = await supabaseClient.auth.signInWithOtp({
+          email,
+          options: {
+            shouldCreateUser: false,
+            emailRedirectTo: `${window.location.origin}${window.location.pathname}`
+          }
+        });
+        setAuthNote(
+          elements.authNote,
+          error ? error.message : "အကောင့်ဖိတ်ခေါ်ထားပါက login link ကို email သို့ ပို့ပြီးပါပြီ။",
+          error ? "error" : "success"
+        );
+      } catch (error) {
+        setAuthNote(elements.authNote, error.message || "Login link ပို့မရပါ။", "error");
+      }
+    });
+
+    document.getElementById("signOutBtn").addEventListener("click", async () => {
+      try {
+        const { error } = await supabaseClient.auth.signOut();
+        if (error) setAuthNote(elements.authNote, error.message, "error");
+      } catch (error) {
+        setAuthNote(elements.authNote, error.message || "Logout မအောင်မြင်ပါ။", "error");
+      }
+    });
+
+    document.getElementById("inviteUserBtn").addEventListener("click", async () => {
+      const email = document.getElementById("inviteEmailInput").value.trim();
+      try {
+        await callAdminFunction({ action: "invite", email });
+        document.getElementById("inviteEmailInput").value = "";
+        await loadAdminUsers();
+        setAuthNote(elements.adminNote, "ဖိတ်ခေါ်ပြီး login link ပို့ပြီးပါပြီ။", "success");
+      } catch (error) {
+        setAuthNote(elements.adminNote, error.message, "error");
+      }
     });
 
     elements.newChat.addEventListener("click", startNewConversation);
 
     document.getElementById("clearChatBtn").addEventListener("click", () => {
-      if (isSending) return;
+      if (isSending || !currentUser) return;
       chatHistory = [];
       const conversation = conversations.find(item => item.id === activeConversationId);
       if (conversation) {
@@ -1628,14 +2034,21 @@
     });
 
     document.addEventListener("keydown", event => {
-      if (event.key === "Escape") closeSettings();
+      if (event.key === "Escape") {
+        closeSettings();
+        closeAccount();
+      }
     });
 
-    loadSettings();
-    renderHistory();
+    renderWelcome();
+    renderConversations();
+    renderAuthState();
     setupVoiceInput();
-    persistConversations();
     if (window.matchMedia("(max-width: 760px)").matches) setSceneVisible(false);
+    initializeAuth().catch(error => {
+      setAuthNote(elements.authNote, error.message, "error");
+      elements.accountModal.classList.add("open");
+    });
 
     elements.characterModel.addEventListener("load", () => {
       elements.roomScene.classList.add("model-ready");
