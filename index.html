@@ -407,6 +407,13 @@
       font-size: 17px;
     }
 
+    .composer-tool svg {
+      display: block;
+      width: 20px;
+      height: 20px;
+      margin: auto;
+    }
+
     .composer-tool:hover { background: var(--panel-2); color: var(--text); }
     .composer-tool.listening { background: rgba(239, 68, 68, 0.15); color: #f87171; }
     .composer-tool:disabled { opacity: 0.4; cursor: not-allowed; }
@@ -576,7 +583,12 @@
       <div class="composer-wrap">
         <form class="composer" id="inputBar">
           <textarea id="messageInput" rows="1" placeholder="မက်ဆေ့ချ် ရိုက်ထည့်ပါ..." autocomplete="off"></textarea>
-          <button class="composer-tool" id="voiceInputBtn" type="button" aria-label="အသံဖြင့် မေးရန်" title="အသံဖြင့် မေးရန်">🎙</button>
+          <button class="composer-tool" id="voiceInputBtn" type="button" aria-label="အသံဖြင့် မေးရန်" title="အသံဖြင့် မေးရန်">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="2.5" width="6" height="12" rx="3"></rect>
+              <path d="M5 10.5v1a7 7 0 0 0 14 0v-1M12 18.5V22m-4 0h8"></path>
+            </svg>
+          </button>
           <button id="sendBtn" type="submit" aria-label="Send">↑</button>
         </form>
         <div class="composer-note">AI အဖြေများသည် မှားယွင်းနိုင်ပါသည်။ အရေးကြီးသော အချက်အလက်ကို ပြန်လည်စစ်ဆေးပါ။</div>
