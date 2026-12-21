@@ -176,6 +176,16 @@
       grid-template-rows: 64px minmax(0, 1fr) auto;
     }
 
+    .content-area {
+      min-width: 0;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 310px;
+    }
+
+    .content-area.scene-hidden { grid-template-columns: minmax(0, 1fr); }
+    .content-area.scene-hidden .scene-panel { display: none; }
+
     .topbar {
       display: flex;
       align-items: center;
@@ -215,6 +225,265 @@
     .icon-button:hover {
       color: var(--text);
       border-color: #3b3f47;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .scene-toggle.active {
+      border-color: rgba(240, 185, 11, 0.55);
+      color: var(--accent);
+    }
+
+    .scene-toggle { font-size: 11px; font-weight: 800; }
+
+    .scene-panel {
+      min-width: 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding: 18px 14px;
+      overflow: hidden;
+      border-left: 1px solid var(--line);
+      background: #101113;
+    }
+
+    .scene-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .scene-heading strong { font-size: 13px; }
+
+    .scene-state {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 10px;
+    }
+
+    .scene-state::before {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #4ade80;
+      content: "";
+    }
+
+    .scene-state.speaking::before {
+      background: var(--accent);
+      box-shadow: 0 0 10px rgba(240, 185, 11, 0.6);
+      animation: pulse 700ms ease-in-out infinite alternate;
+    }
+
+    @keyframes pulse {
+      to { transform: scale(1.7); opacity: 0.65; }
+    }
+
+    .room-scene {
+      position: relative;
+      min-height: 260px;
+      flex: 1;
+      overflow: hidden;
+      isolation: isolate;
+      border: 1px solid #34312a;
+      border-radius: 18px;
+      background:
+        radial-gradient(ellipse at 68% 42%, rgba(245, 194, 109, 0.22), transparent 36%),
+        linear-gradient(180deg, #34343b 0%, #27272d 61%, #342d26 61%, #201c19 100%);
+      perspective: 700px;
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.36), 0 16px 38px rgba(0, 0, 0, 0.24);
+    }
+
+    .room-wall {
+      position: absolute;
+      inset: 0 0 33%;
+      z-index: -1;
+      background:
+        linear-gradient(90deg, transparent 49.5%, rgba(255,255,255,.025) 50%, transparent 50.5%),
+        linear-gradient(0deg, transparent 49.5%, rgba(255,255,255,.025) 50%, transparent 50.5%),
+        linear-gradient(145deg, #34343b, #25262d 70%);
+      background-size: 120px 120px, 120px 120px, auto;
+    }
+
+    .room-floor {
+      position: absolute;
+      inset: 64% -15% -18%;
+      z-index: -1;
+      transform: rotateX(57deg);
+      transform-origin: top;
+      background:
+        repeating-linear-gradient(0deg, transparent 0 31px, rgba(10,8,7,.35) 32px 34px),
+        repeating-linear-gradient(90deg, #554337 0 66px, #392e27 67px 69px);
+      box-shadow: inset 0 20px 34px rgba(0,0,0,.32);
+    }
+
+    .room-window {
+      position: absolute;
+      top: 12%;
+      right: 10%;
+      width: 30%;
+      height: 27%;
+      border: 7px solid #5b5149;
+      border-radius: 3px;
+      background:
+        linear-gradient(90deg, transparent 47%, #5b5149 48% 52%, transparent 53%),
+        linear-gradient(0deg, transparent 47%, #5b5149 48% 52%, transparent 53%),
+        linear-gradient(150deg, #9cb8c1, #e5b678);
+      box-shadow: 0 0 25px rgba(255, 193, 111, .14);
+    }
+
+    .room-desk {
+      position: absolute;
+      right: 7%;
+      bottom: 27%;
+      width: 39%;
+      height: 15%;
+      border-radius: 4px;
+      background: linear-gradient(180deg, #75573f 0 18%, #503b2e 19% 35%, #382a22 36%);
+      box-shadow: 0 20px 18px rgba(0,0,0,.3);
+    }
+
+    .room-desk::before,
+    .room-desk::after {
+      position: absolute;
+      top: 74%;
+      width: 8px;
+      height: 78%;
+      background: #32271f;
+      content: "";
+    }
+
+    .room-desk::before { left: 12%; }
+    .room-desk::after { right: 12%; }
+
+    .room-lamp {
+      position: absolute;
+      right: 31%;
+      bottom: 42%;
+      width: 3px;
+      height: 12%;
+      background: #b89a6b;
+      box-shadow: 0 0 19px 8px rgba(255, 190, 100, .15);
+    }
+
+    .room-lamp::before {
+      position: absolute;
+      top: -3px;
+      left: -9px;
+      width: 21px;
+      height: 12px;
+      border-radius: 12px 12px 3px 3px;
+      background: #d3a868;
+      content: "";
+    }
+
+    .character-model {
+      position: absolute;
+      z-index: 1;
+      inset: 10% 22% 0 0;
+      width: 84%;
+      height: 92%;
+      --poster-color: transparent;
+      --progress-bar-color: var(--accent);
+      --progress-bar-height: 2px;
+      filter: drop-shadow(0 12px 12px rgba(0,0,0,.4));
+    }
+
+    .character-loading {
+      position: absolute;
+      z-index: 3;
+      top: 50%;
+      left: 22%;
+      color: rgba(255,255,255,.72);
+      font-size: 11px;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+
+    .room-scene.model-ready .character-loading { display: none; }
+
+    .character-fallback {
+      position: absolute;
+      z-index: 1;
+      bottom: 4%;
+      left: 12%;
+      width: 92px;
+      height: min(58%, 240px);
+      filter: drop-shadow(0 10px 10px rgba(0,0,0,.4));
+      pointer-events: none;
+    }
+
+    .character-fallback span { position: absolute; display: block; }
+    .fallback-head {
+      top: 2%;
+      left: 27%;
+      width: 46%;
+      height: 23%;
+      border: 3px solid #9faab5;
+      border-radius: 19px;
+      background: linear-gradient(145deg, #53616e, #262f3a);
+      box-shadow: inset 0 0 0 4px #343e49, 0 0 12px rgba(106, 196, 220, .16);
+    }
+
+    .fallback-hair {
+      top: 10%;
+      left: 36%;
+      z-index: 1;
+      width: 8%;
+      height: 3%;
+      border-radius: 50%;
+      background: #7ce4f2;
+      box-shadow: 11px 0 #7ce4f2;
+    }
+
+    .fallback-body {
+      top: 24%;
+      left: 15%;
+      width: 70%;
+      height: 39%;
+      border: 2px solid #283342;
+      border-radius: 30% 30% 14% 14%;
+      background: linear-gradient(100deg, #647887, #394b5a);
+    }
+
+    .fallback-arm {
+      top: 28%;
+      width: 19%;
+      height: 35%;
+      border: 2px solid #283342;
+      border-radius: 14px;
+      background: linear-gradient(90deg, #667b89, #3c4b57);
+      transform-origin: top center;
+    }
+
+    .fallback-arm.left { left: 3%; transform: rotate(9deg); }
+    .fallback-arm.right { right: 3%; transform: rotate(-9deg); }
+
+    .fallback-leg {
+      top: 61%;
+      width: 25%;
+      height: 35%;
+      border-radius: 8px 8px 4px 4px;
+      background: linear-gradient(90deg, #383a40, #22242a);
+    }
+
+    .fallback-leg.left { left: 24%; transform: rotate(2deg); }
+    .fallback-leg.right { right: 24%; transform: rotate(-2deg); }
+
+    .room-scene.model-ready .character-fallback { display: none; }
+
+    .scene-caption {
+      color: #777a81;
+      font-size: 11px;
+      line-height: 1.55;
     }
 
     .chat {
@@ -542,6 +811,21 @@
 
     @media (max-width: 760px) {
       .app { grid-template-columns: 1fr; }
+      .content-area {
+        position: relative;
+        display: block;
+      }
+      .scene-panel {
+        position: absolute;
+        z-index: 5;
+        inset: 0 0 0 auto;
+        width: min(340px, 92vw);
+        display: none;
+        border: 1px solid var(--line);
+        border-radius: 0 0 0 16px;
+        box-shadow: -16px 16px 40px rgba(0,0,0,.4);
+      }
+      .scene-panel.open { display: flex; }
       .sidebar {
         position: fixed;
         z-index: 15;
@@ -587,10 +871,54 @@
           <span class="status-dot"></span>
           <span id="headerTitle">ရွှေမြန်မာ AI</span>
         </div>
-        <button class="icon-button" id="headerSettingsBtn" type="button" aria-label="Settings">⚙</button>
+        <div class="topbar-actions">
+          <button class="icon-button scene-toggle active" id="toggleSceneBtn" type="button" aria-label="3D အခန်းဖျောက်ရန်" aria-pressed="true" title="3D အခန်းပြ/ဖျောက်ရန်">3D</button>
+          <button class="icon-button" id="headerSettingsBtn" type="button" aria-label="Settings">⚙</button>
+        </div>
       </header>
 
-      <div class="chat" id="chatArea" aria-live="polite"></div>
+      <div class="content-area" id="contentArea">
+        <div class="chat" id="chatArea" aria-live="polite"></div>
+        <aside class="scene-panel" id="scenePanel" aria-label="3D အခန်း">
+          <div class="scene-heading">
+            <strong>AI ရဲ့အခန်းလေး</strong>
+            <span class="scene-state" id="sceneState">အသင့်ရှိ</span>
+          </div>
+          <div class="room-scene">
+            <div class="room-wall"></div>
+            <div class="room-window"></div>
+            <div class="room-desk"></div>
+            <div class="room-lamp"></div>
+            <div class="room-floor"></div>
+            <div class="character-fallback" id="characterFallback" aria-hidden="true">
+              <span class="fallback-hair"></span>
+              <span class="fallback-head"></span>
+              <span class="fallback-body"></span>
+              <span class="fallback-arm left"></span>
+              <span class="fallback-arm right"></span>
+              <span class="fallback-leg left"></span>
+              <span class="fallback-leg right"></span>
+            </div>
+            <div class="character-loading" id="characterLoading">3D ဇာတ်ကောင်ကို ဖွင့်နေပါသည်...</div>
+            <model-viewer
+              class="character-model"
+              src="./assets/RobotExpressive.glb"
+              alt="စကားပြောနေသော 3D AI ဇာတ်ကောင်"
+              animation-name="Idle"
+              autoplay
+              loop
+              camera-controls
+              disable-zoom
+              interaction-prompt="none"
+              shadow-intensity="1"
+              exposure="1.15"
+              camera-orbit="0deg 75deg 2.7m"
+              field-of-view="30deg">
+            </model-viewer>
+          </div>
+          <div class="scene-caption">မေးခွန်းမေးလိုက်ပါ၊ AI ဇာတ်ကောင်က အဖြေပြန်ပေးပါမယ်။</div>
+        </aside>
+      </div>
 
       <div class="composer-wrap">
         <form class="composer" id="inputBar">
@@ -644,6 +972,7 @@
     </div>
   </div>
 
+  <script id="modelViewerScript" type="module" src="https://ajax.googleapis.com/ajax/libs/model-viewer/4.4.0/model-viewer.min.js"></script>
   <script>
     const STORAGE_KEYS = {
       name: "SM_BOT_NAME",
@@ -680,7 +1009,13 @@
       conversationList: document.getElementById("conversationList"),
       newChat: document.getElementById("newChatBtn"),
       voiceInput: document.getElementById("voiceInputBtn"),
-      composerNote: document.querySelector(".composer-note")
+      composerNote: document.querySelector(".composer-note"),
+      contentArea: document.getElementById("contentArea"),
+      scenePanel: document.getElementById("scenePanel"),
+      sceneToggle: document.getElementById("toggleSceneBtn"),
+      sceneState: document.getElementById("sceneState"),
+      characterModel: document.querySelector(".character-model"),
+      roomScene: document.querySelector(".room-scene")
     };
 
     function createConversation(title = "စကားဝိုင်းအသစ်", messages = []) {
@@ -1075,9 +1410,17 @@
       renderConversations();
 
       const loading = renderMessage("assistant", "စဉ်းစားနေပါသည်...", { loading: true });
+      setSceneState("စဉ်းစားနေ", false);
+      let hasStartedReply = false;
 
       try {
-        const reply = await getAIReply(partial => renderContent(loading, partial));
+        const reply = await getAIReply(partial => {
+          if (!hasStartedReply) {
+            setSceneState("အဖြေပြောနေ", true);
+            hasStartedReply = true;
+          }
+          renderContent(loading, partial);
+        });
         renderContent(loading, reply);
         const meta = document.createElement("div");
         meta.className = "message-meta";
@@ -1093,6 +1436,7 @@
           : `Error: ${error.message}`;
         loading.closest(".message").classList.remove("loading");
       } finally {
+        setSceneState("အသင့်ရှိ", false);
         isSending = false;
         elements.send.disabled = false;
         elements.send.textContent = "↑";
@@ -1105,6 +1449,29 @@
     function resizeInput() {
       elements.input.style.height = "auto";
       elements.input.style.height = `${Math.min(elements.input.scrollHeight, 160)}px`;
+    }
+
+    function setSceneState(label, isSpeaking) {
+      elements.sceneState.textContent = label;
+      elements.sceneState.classList.toggle("speaking", isSpeaking);
+      const animation = isSpeaking ? "Wave" : "Idle";
+      elements.characterModel.setAttribute("animation-name", animation);
+      if (typeof elements.characterModel.play === "function") {
+        elements.characterModel.currentTime = 0;
+        elements.characterModel.play();
+      }
+    }
+
+    function setSceneVisible(visible) {
+      const isMobile = window.matchMedia("(max-width: 760px)").matches;
+      if (isMobile) {
+        elements.scenePanel.classList.toggle("open", visible);
+      } else {
+        elements.contentArea.classList.toggle("scene-hidden", !visible);
+      }
+      elements.sceneToggle.classList.toggle("active", visible);
+      elements.sceneToggle.setAttribute("aria-pressed", String(visible));
+      elements.sceneToggle.setAttribute("aria-label", visible ? "3D အခန်းဖျောက်ရန်" : "3D အခန်းပြရန်");
     }
 
     function setupVoiceInput() {
@@ -1181,6 +1548,12 @@
 
     document.getElementById("toggleSettingsBtn").addEventListener("click", openSettings);
     document.getElementById("headerSettingsBtn").addEventListener("click", openSettings);
+    elements.sceneToggle.addEventListener("click", () => {
+      const visible = window.matchMedia("(max-width: 760px)").matches
+        ? !elements.scenePanel.classList.contains("open")
+        : elements.contentArea.classList.contains("scene-hidden");
+      setSceneVisible(visible);
+    });
     document.getElementById("closeSettingsBtn").addEventListener("click", closeSettings);
     document.getElementById("cancelSettingsBtn").addEventListener("click", closeSettings);
     elements.modal.addEventListener("click", event => {
@@ -1232,6 +1605,10 @@
       elements.sidebar.classList.toggle("open");
     });
 
+    window.matchMedia("(max-width: 760px)").addEventListener("change", event => {
+      setSceneVisible(!event.matches);
+    });
+
     elements.input.addEventListener("input", resizeInput);
     elements.input.addEventListener("keydown", event => {
       if (event.key === "Enter" && !event.shiftKey) {
@@ -1258,6 +1635,20 @@
     renderHistory();
     setupVoiceInput();
     persistConversations();
+    if (window.matchMedia("(max-width: 760px)").matches) setSceneVisible(false);
+
+    elements.characterModel.addEventListener("load", () => {
+      elements.roomScene.classList.add("model-ready");
+      setSceneState("အသင့်ရှိ", false);
+    });
+    elements.characterModel.addEventListener("error", () => {
+      document.getElementById("characterLoading").textContent = "3D ဇာတ်ကောင် ဖွင့်မရပါ";
+      setSceneState("ဇာတ်ကောင်မရပါ", false);
+    });
+    document.getElementById("modelViewerScript").addEventListener("error", () => {
+      document.getElementById("characterLoading").textContent = "3D မော်ဒယ်အတွက် အင်တာနက်ချိတ်ဆက်မှု လိုအပ်ပါသည်";
+      setSceneState("အင်တာနက်စစ်ပါ", false);
+    });
   </script>
 </body>
 </html>
