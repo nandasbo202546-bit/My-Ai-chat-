@@ -478,8 +478,15 @@
       font-weight: 700;
     }
 
+    .field-hint {
+      color: #777a81;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
     .field input,
-    .field textarea {
+    .field textarea,
+    .field select {
       width: 100%;
       border: 1px solid var(--line);
       border-radius: 10px;
@@ -490,9 +497,12 @@
     }
 
     .field input:focus,
-    .field textarea:focus {
+    .field textarea:focus,
+    .field select:focus {
       border-color: var(--accent);
     }
+
+    .field select { color-scheme: dark; }
 
     .field textarea {
       min-height: 94px;
@@ -610,8 +620,16 @@
           <input id="botNameInput" type="text" maxlength="40" placeholder="ရွှေမြန်မာ AI" />
         </div>
         <div class="field">
-          <label for="apiKeyInput">Groq API Key</label>
+          <label for="providerInput">AI ဝန်ဆောင်မှု</label>
+          <select id="providerInput">
+            <option value="groq">Groq</option>
+            <option value="gemini">Google Gemini</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="apiKeyInput" id="apiKeyLabel">Groq API Key</label>
           <input id="apiKeyInput" type="password" placeholder="gsk_..." autocomplete="off" />
+          <small id="apiKeyHint" class="field-hint">Groq API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။</small>
         </div>
         <div class="field">
           <label for="systemPromptInput">System Prompt</label>
@@ -630,6 +648,8 @@
     const STORAGE_KEYS = {
       name: "SM_BOT_NAME",
       key: "SM_GROQ_KEY",
+      geminiKey: "SM_GEMINI_KEY",
+      provider: "SM_AI_PROVIDER",
       prompt: "SM_SYSTEM_PROMPT",
       history: "SM_CHAT_HISTORY",
       conversations: "SM_CONVERSATIONS",
@@ -638,6 +658,7 @@
 
     const API_ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
     const API_MODEL = "openai/gpt-oss-120b";
+    const GEMINI_API_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse";
     const DEFAULT_NAME = "ရွှေမြန်မာ AI";
     const DEFAULT_PROMPT = "မင်းနာမည် ရွှေမြန်မာ AI ဖြစ်တယ်။ ယဉ်ကျေးပြီး ရှင်းလင်းပြတ်သားစွာ မြန်မာလို ကူညီဖြေကြားပါ။";
 
@@ -650,6 +671,9 @@
       modal: document.getElementById("settingsModal"),
       name: document.getElementById("botNameInput"),
       key: document.getElementById("apiKeyInput"),
+      provider: document.getElementById("providerInput"),
+      keyLabel: document.getElementById("apiKeyLabel"),
+      keyHint: document.getElementById("apiKeyHint"),
       prompt: document.getElementById("systemPromptInput"),
       brandName: document.getElementById("brandName"),
       headerTitle: document.getElementById("headerTitle"),
@@ -728,14 +752,25 @@
 
     function loadSettings() {
       const name = (localStorage.getItem(STORAGE_KEYS.name) || DEFAULT_NAME).trim() || DEFAULT_NAME;
-      const key = (localStorage.getItem(STORAGE_KEYS.key) || "").trim();
+      const provider = localStorage.getItem(STORAGE_KEYS.provider) === "gemini" ? "gemini" : "groq";
       const prompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
       elements.brandName.textContent = name;
       elements.headerTitle.textContent = name;
       document.title = name;
       elements.name.value = name;
-      elements.key.value = key;
+      elements.provider.value = provider;
+      elements.key.value = (localStorage.getItem(provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key) || "").trim();
+      updateProviderSettings();
       elements.prompt.value = prompt;
+    }
+
+    function updateProviderSettings() {
+      const isGemini = elements.provider.value === "gemini";
+      elements.keyLabel.textContent = isGemini ? "Gemini API Key" : "Groq API Key";
+      elements.key.placeholder = isGemini ? "AIza..." : "gsk_...";
+      elements.keyHint.textContent = isGemini
+        ? "Gemini API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။ Key ကို မျှဝေမထားပါနှင့်။"
+        : "Groq API Key သည် ဤ browser ၏ local storage တွင်သာ သိမ်းဆည်းပါသည်။ Key ကို မျှဝေမထားပါနှင့်။";
     }
 
     function escapeHtml(value) {
@@ -936,28 +971,44 @@
     }
 
     async function getAIReply(onChunk) {
-      const apiKey = (localStorage.getItem(STORAGE_KEYS.key) || "").trim();
+      const provider = localStorage.getItem(STORAGE_KEYS.provider) === "gemini" ? "gemini" : "groq";
+      const apiKeyStorageKey = provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
+      const apiKey = (localStorage.getItem(apiKeyStorageKey) || "").trim();
       const systemPrompt = (localStorage.getItem(STORAGE_KEYS.prompt) || DEFAULT_PROMPT).trim() || DEFAULT_PROMPT;
-      if (!apiKey) throw new Error("API key မထည့်ရသေးပါ။ ဆက်တင်မှ Groq API key ကို ထည့်သွင်းပါ။");
+      const providerName = provider === "gemini" ? "Gemini" : "Groq";
+      if (!apiKey) throw new Error(`API key မထည့်ရသေးပါ။ ဆက်တင်မှ ${providerName} API key ကို ထည့်သွင်းပါ။`);
 
       abortController = new AbortController();
-      const messages = [
-        { role: "system", content: systemPrompt },
-        ...chatHistory.map(({ role, content }) => ({ role, content }))
-      ];
-
-      const response = await fetch(API_ENDPOINT, {
+      const isGemini = provider === "gemini";
+      const response = await fetch(isGemini ? GEMINI_API_ENDPOINT : API_ENDPOINT, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiKey}`
-        },
-        body: JSON.stringify({
-          model: API_MODEL,
-          messages,
-          temperature: 0.7,
-          stream: true
-        }),
+        headers: isGemini
+          ? {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          }
+          : {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${apiKey}`
+          },
+        body: JSON.stringify(isGemini
+          ? {
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: chatHistory.map(({ role, content }) => ({
+              role: role === "assistant" ? "model" : "user",
+              parts: [{ text: content }]
+            })),
+            generationConfig: { temperature: 0.7 }
+          }
+          : {
+            model: API_MODEL,
+            messages: [
+              { role: "system", content: systemPrompt },
+              ...chatHistory.map(({ role, content }) => ({ role, content }))
+            ],
+            temperature: 0.7,
+            stream: true
+          }),
         signal: abortController.signal
       });
 
@@ -969,7 +1020,10 @@
       if (!response.body) {
         const data = await response.json();
         if (data.error) throw new Error(data.error.message || "API request မအောင်မြင်ပါ။");
-        return data.choices?.[0]?.message?.content?.trim() || "အဖြေမရရှိပါ။";
+        const content = isGemini
+          ? (data.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("")
+          : data.choices?.[0]?.message?.content;
+        return content?.trim() || "အဖြေမရရှိပါ။";
       }
 
       const reader = response.body.getReader();
@@ -983,9 +1037,11 @@
         if (!payload || payload === "[DONE]") return;
         const event = JSON.parse(payload);
         if (event.error) throw new Error(event.error.message || "API request မအောင်မြင်ပါ။");
-        const delta = event.choices?.[0]?.delta?.content;
-        if (typeof delta === "string" && delta) {
-          reply += delta;
+        const chunk = isGemini
+          ? (event.candidates?.[0]?.content?.parts || []).map(part => part.text || "").join("")
+          : event.choices?.[0]?.delta?.content;
+        if (typeof chunk === "string" && chunk) {
+          reply += chunk;
           onChunk(reply);
         }
       }
@@ -1134,17 +1190,27 @@
     document.getElementById("saveSettingsBtn").addEventListener("click", () => {
       const name = elements.name.value.trim() || DEFAULT_NAME;
       const key = elements.key.value.trim();
+      const provider = elements.provider.value === "gemini" ? "gemini" : "groq";
       const prompt = elements.prompt.value.trim() || DEFAULT_PROMPT;
       localStorage.setItem(STORAGE_KEYS.name, name);
-      localStorage.setItem(STORAGE_KEYS.key, key);
+      localStorage.setItem(STORAGE_KEYS.provider, provider);
+      localStorage.setItem(provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key, key);
       localStorage.setItem(STORAGE_KEYS.prompt, prompt);
       loadSettings();
       closeSettings();
     });
 
     document.getElementById("removeKeyBtn").addEventListener("click", () => {
-      localStorage.removeItem(STORAGE_KEYS.key);
+      const storageKey = elements.provider.value === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
+      localStorage.removeItem(storageKey);
       elements.key.value = "";
+    });
+
+    elements.provider.addEventListener("change", () => {
+      const provider = elements.provider.value === "gemini" ? "gemini" : "groq";
+      const storageKey = provider === "gemini" ? STORAGE_KEYS.geminiKey : STORAGE_KEYS.key;
+      elements.key.value = (localStorage.getItem(storageKey) || "").trim();
+      updateProviderSettings();
     });
 
     elements.newChat.addEventListener("click", startNewConversation);
